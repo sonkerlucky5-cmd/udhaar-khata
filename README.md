@@ -1,2 +1,36 @@
-# udhaar-khata
-Compitition project
+# Udhaar Khata
+
+Competition project
+
+Mobile-first ledger for shopkeepers, built with Next.js/React/TypeScript and Supabase Auth/Postgres/RLS. Existing browser-to-Supabase flows remain active while the Express API foundation is introduced.
+
+## Workspace
+
+- `frontend/`: existing Next.js app on port 3000: customer CRUD/search/edit, credit/payment history, due dates, overdue dashboard, CSV, language preference, and WhatsApp click-to-chat.
+- `backend/`: Express/TypeScript service on port 4000 with health routes, security middleware, validated configuration, and structured logging. Domain APIs are not implemented yet.
+- `packages/contracts/`: shared schemas and types.
+- `supabase/`: current SQL source. Versioned migrations and database connectivity belong to Phase 02.
+
+## Local setup
+
+1. Install Node.js 22 LTS or newer supported LTS.
+2. Copy `frontend/.env.example` to `frontend/.env.local`, then set Supabase URL and anon public key. Never use a service-role key in frontend.
+3. Copy `backend/.env.example` to `backend/.env`.
+4. Run `npm ci --offline=false`, then `npm run dev`. Frontend: `http://localhost:3000`; API health: `http://localhost:4000/api/v1/health/live`.
+5. Existing ledger needs the Supabase schema. See `docs/DATABASE.md`; do not apply SQL to production as part of local setup.
+
+## Commands
+
+`npm run dev`, `npm run dev:frontend`, `npm run dev:backend`, `npm run build`, `npm run lint`, `npm run typecheck`, `npm run test`.
+
+Amounts are stored as integer paise. WhatsApp reminders open a prefilled message for the shopkeeper to send manually; automatic sending is not implemented. The Express service currently exposes health routes only and does not replace existing Supabase integrations.
+
+## Supabase setup
+
+Enable the Email auth provider. For testing, email confirmation can be disabled in Supabase; otherwise confirm signup by email before logging in. The browser uses the project URL and anon public key only. Never put `service_role` in frontend configuration.
+
+## Vercel deployment
+
+Import the repository into Vercel and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in project environment variables. Add the deployed site URL to Supabase Auth URL Configuration. Keep the frontend deploy separate from the Express service until domain APIs and auth/database checks are complete. For production hosting, use provider-managed backend secrets and follow `docs/DEPLOYMENT.md`.
+
+The recovery chart needs transactions to show bars. Automatic reminders require a separate approved WhatsApp Business integration and are outside this implementation.
