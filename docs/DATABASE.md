@@ -12,3 +12,5 @@ The Express foundation does not connect to a database yet. Do not execute SQL ag
 - Due date is nullable. Overdue math must offset payments against oldest dated credits and respect outstanding balance.
 - `customer_balances` derives the balance; do not persist a duplicate balance.
 - Never send DB credentials/service-role keys to the browser.
+
+See the [planned database design](ARCHITECTURE.md#database-model) and [acceptance criteria](TASKS.md) for future phases.

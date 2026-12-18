@@ -1,4 +1,4 @@
-﻿# Project progress
+# Project progress
 
 ## Current phase
 Phase 01 — workspace and service foundation complete. Phase 02 is next and has not started.
@@ -25,3 +25,16 @@ Phase 01 — workspace and service foundation complete. Phase 02 is next and has
 - Supabase credentials were not provided, so real auth and two-tenant isolation cannot be tested.
 - Express domain API replacements are not implemented. Browser Supabase integrations intentionally remain active.
 - No production DB was accessed or modified; nothing was committed, pushed, or deployed.
+
+## Documentation integration
+
+Merged Udhaar-Khata-Ponytail.zip into the workspace guides, architecture, task matrix and nine phase prompts. Historical documents live in [legacy](docs/legacy/README.md). Phase 01 results above are historical. Phase 02 remains pending. No runtime or schema changes.
+
+## Review template
+
+- Phase and date
+- Status (PASS, FAIL or BLOCKED)
+- Changed files
+- Commands, results and unrun checks
+- Migration impact and rollback
+- Blockers and next action

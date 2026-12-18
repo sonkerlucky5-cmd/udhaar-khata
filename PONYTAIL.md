@@ -15,3 +15,15 @@ Udhaar Khata is a small, reliable shop ledger. Keep the path from UI to API to d
 
 ## Migration boundary
 Express currently serves health routes only. Next.js still uses Supabase Auth and data queries. Do not remove those until JWT verification, equivalent API routes, RLS-aware queries, and parity checks are complete.
+
+## Using the phase files
+
+Open the workspace root. Select one phase from the [README](README.md). Copy its prompt into your coding assistant or attach the relevant files if it cannot read the workspace. Review the diff and evidence before checking off a phase. Record read-only audit results separately. Phase 08 is optional and requires explicit selection.
+
+## Resume prompt
+
+Read README.md, PROGRESS.md, AGENTS.md and docs/ARCHITECTURE.md. Inspect the diff and first unfinished phase. Continue only its incomplete steps. Do not replay migrations blindly. Wait for explicit selection of Phase 08.
+
+## Fix prompt
+
+Stay in the current phase. Reproduce the first failure, isolate the cause, make the smallest relevant fix and rerun related checks. Report results and remaining blockers. Do not weaken assertions.

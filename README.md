@@ -4,6 +4,22 @@ Competition project
 
 Mobile-first ledger for shopkeepers, built with Next.js/React/TypeScript and Supabase Auth/Postgres/RLS. Existing browser-to-Supabase flows remain active while the Express API foundation is introduced.
 
+## Start here
+
+Read the [Ponytail workflow](PONYTAIL.md), [progress log](PROGRESS.md), [architecture and diagrams](docs/ARCHITECTURE.md) and [acceptance criteria](docs/TASKS.md). The phase prompts are templates for individual tasks. The [starter guide](docs/legacy/README.md) is historical.
+
+Use disposable data for development. Customer deletion currently cascades to transaction history. Never replay the bootstrap SQL over existing data.
+
+- [x] [00 · Audit](phases/00-audit.md)
+- [x] [01 · Foundation](phases/01-foundation.md)
+- [ ] [02 · Database](phases/02-database.md)
+- [ ] [03 · Auth](phases/03-auth.md)
+- [ ] [04 · Ledger](phases/04-ledger.md)
+- [ ] [05 · Dashboard](phases/05-dashboard.md)
+- [ ] [06 · Reminders](phases/06-reminders.md)
+- [ ] [07 · Release](phases/07-release.md)
+- [ ] [08 · Automation](phases/08-automation.md) (optional)
+
 ## Workspace
 
 - `frontend/`: existing Next.js app on port 3000: customer CRUD/search/edit, credit/payment history, due dates, overdue dashboard, CSV, language preference, and WhatsApp click-to-chat.

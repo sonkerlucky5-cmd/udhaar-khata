@@ -15,3 +15,11 @@ Read `PONYTAIL.md`, `PROGRESS.md`, and the relevant phase file before working. F
 
 ## Validation
 Use root workspace scripts and report results accurately. Check 375px behavior for visual work. Document checks blocked by missing credentials. Do not claim DB readiness without a real connection check.
+
+## Working with the roadmap
+
+Read [architecture](docs/ARCHITECTURE.md) and [tasks](docs/TASKS.md) alongside the selected phase. Treat docs/legacy as historical. Identify affected files and risks first. Explain new dependencies and keep contracts synchronized. Phase 00 is read-only.
+
+For migrated flows, verify JWT and active membership before setting transaction-local RLS context on a restricted connection. Route business queries through Express. Use decimal strings for bigint paise, immutable postings, reversals, atomic allocations, idempotency and audit records. Keep existing browser flows until replacements pass parity checks.
+
+Review keyboard focus, translations and loading, empty and error states. Report relevant lint, typecheck, tests, build and browser checks with skipped checks, blockers and rollback impact. Never infer permission to publish, change production data or send messages from a phase template.

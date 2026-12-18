@@ -8,3 +8,5 @@ Frontend ledger operations still use Supabase directly. Backend has health route
 
 ## Release sequence
 Build/typecheck, tests, reviewed staging migrations, auth/RLS isolation checks, health checks, mobile smoke tests, then a separately approved production release. Set secrets in the deployment provider, never commit env files. Configure Supabase Auth redirect URLs for the deployed frontend.
+
+See the [planned deployment design](ARCHITECTURE.md#setup-and-migration) and [acceptance criteria](TASKS.md) for future phases.

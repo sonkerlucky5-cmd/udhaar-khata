@@ -1,8 +1,30 @@
-﻿node_modules/
+# Dependencies and builds
+node_modules/
 .next/
-frontend/.next/
-backend/dist/
+dist/
+out/
+*.tsbuildinfo
+.vercel/
+
+# Local credentials and database backups
 .env
 .env.*
 !.env.example
-*.tsbuildinfo
+*.pem
+*.key
+*.dump
+*.backup
+*.sql.gz
+supabase/.temp/
+
+# Logs and test artifacts
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# Editor and OS files
+.idea/
+.vscode/settings.json
+.DS_Store
+Thumbs.db
