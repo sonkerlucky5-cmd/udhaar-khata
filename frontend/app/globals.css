@@ -143,3 +143,17 @@ input:focus { border-color: var(--brand); }
 .ui-button-ghost { background:transparent; color:var(--ink); }.ui-button-ghost:hover { background:#f1f4f1; }
 .ui-button-destructive { background:#b7463b; color:white; }.ui-button-destructive:hover { background:#9f352c; }
 .ui-size-sm { min-height:32px; padding:0 10px; font-size:12px; }.ui-size-default { min-height:38px; padding:0 14px; font-size:13px; }.ui-size-lg { min-height:44px; padding:0 18px; font-size:14px; }
+
+body:has(.account){background:#F8F9FC}
+.account{--ink:#182033;--line:#E5E7EB;--g-brand:linear-gradient(135deg,#CE9FFC,#7367F0);color:var(--ink);overflow-wrap:anywhere}
+.account nav{margin-top:18px}
+.account button{min-height:40px;cursor:pointer}
+.account .form{grid-template-columns:minmax(0,1fr)}
+.account .hero h1{font-size:clamp(22px,6vw,30px)}
+.account .err{margin:12px 0}
+.account .btn{margin:3px}
+
+/* Large exact rupee totals and long customer names must wrap on small screens. */
+.metric-value, .hero, .num, .chart-summary, .balance-amount, .attention-row strong, .row .grow { overflow-wrap:anywhere; min-width:0; white-space:normal; }
+.chart-summary { flex-wrap:wrap; gap:8px; }
+.form input, .customer-row .amt, .actions select { max-width:100%; min-width:0; }

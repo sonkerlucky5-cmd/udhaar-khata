@@ -1,47 +1,348 @@
-﻿'use client';
-import { useCallback, useEffect, useState } from 'react';
+'use client';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import type { Entry, Posting } from '@udhaar/contracts';
 import Shell, { useShop } from '@/components/Shell';
-import { supabase } from '@/lib/supabase';
-import { rupees, toPaise, waLink, cleanPhone } from '@/lib/format';
-import { getLanguage, translate, type Language } from '@/lib/i18n';
+import CustomerForm from '@/components/CustomerForm';
+import { rupees, toPaise, waLink } from '@/lib/format';
+import { message, shopApi, useResource } from '@/lib/ledger';
+import { downloadStatement } from '@/lib/statement';
+import { translate } from '@/lib/i18n';
 
-type Cust = { id: string; name: string; phone: string | null; balance_paise: number };
-type Tx = { id: string; type: 'credit' | 'payment'; amount_paise: number; note: string | null; due_date: string | null; created_at: string };
 function Detail() {
-  const { id } = useParams<{id:string}>();
-  const { userId, shopName } = useShop();
-  const [c,setC] = useState<Cust|null|undefined>(undefined); const [tx,setTx] = useState<Tx[]>([]);
-  const [kind,setKind] = useState<'credit'|'payment'|null>(null); const [amount,setAmount] = useState(''); const [note,setNote] = useState(''); const [dueDate,setDueDate] = useState('');
-  const [err,setErr] = useState(''); const [saving,setSaving] = useState(false); const [editing,setEditing] = useState(false); const [editName,setEditName] = useState(''); const [editPhone,setEditPhone] = useState(''); const [language,setLanguage] = useState<Language>('hi');
-  useEffect(()=>{setLanguage(getLanguage())},[]);
-  const load = useCallback(async()=>{
-    const [a,b] = await Promise.all([
-      supabase.from('customer_balances').select('id,name,phone,balance_paise').eq('id',id).maybeSingle(),
-      supabase.from('transactions').select('id,type,amount_paise,note,due_date,created_at').eq('customer_id',id).order('created_at',{ascending:false}),
+  const { id } = useParams<{ id: string }>();
+  const { shopId, shopName, hi, lang, owner } = useShop();
+  const api = shopApi(shopId);
+  const [editing, edit] = useState(false);
+  const [kind, choose] = useState<Posting['type']>();
+  const [target, reverse] = useState<Entry>();
+  const [busy, saving] = useState(false),
+    [error, fail] = useState('');
+  const [older, append] = useState<Entry[]>([]),
+    [next, setNext] = useState<string | null>();
+  const pending = useRef(false);
+  const retry = useRef({ fingerprint: '', key: '' });
+  const read = useCallback(async () => {
+    const client = shopApi(shopId);
+    const [customer, summary, history] = await Promise.all([
+      client.customer(id),
+      client.summary(id),
+      client.history(id),
     ]);
-    if(a.error) setErr(a.error.message); if(b.error) setErr(b.error.message);
-    setC((a.data as Cust)||null); setTx((b.data as Tx[])||[]);
-  },[id]);
-  useEffect(()=>{load()},[load]);
-  useEffect(()=>{if(c){setEditName(c.name);setEditPhone(c.phone||'')}},[c]);
-  async function save(e:React.FormEvent){e.preventDefault();setErr('');const paise=toPaise(amount);if(!Number.isFinite(paise)||paise<=0)return setErr('Sahi amount likho (0 se zyada).');setSaving(true);const {error}=await supabase.from('transactions').insert({shop_id:userId,customer_id:id,type:kind,amount_paise:paise,note:note.trim()||null,due_date:kind==='credit'?dueDate||null:null});setSaving(false);if(error)return setErr(`Entry save nahi hui: ${error.message}`);setAmount('');setNote('');setDueDate('');setKind(null);await load()}
-  async function saveCustomer(e:React.FormEvent){e.preventDefault();setErr('');const phone=cleanPhone(editPhone);if(!editName.trim())return setErr('Customer ka naam likho.');if(!/^\d{10}$/.test(phone))return setErr('Phone number 10 digit ka hona chahiye.');const {error}=await supabase.from('customers').update({name:editName.trim(),phone}).eq('id',id).eq('shop_id',userId);if(error)return setErr(`Customer save nahi hua: ${error.message}`);setEditing(false);await load()}
-  async function remove(t:Tx){if(!confirm('Entry delete karein? Balance dobara calculate hoga.'))return;const {error}=await supabase.from('transactions').delete().eq('id',t.id).eq('shop_id',userId);if(error)setErr(`Entry delete nahi hui: ${error.message}`);else await load()}
-  function csv(){const data=[['Date','Type','Amount (rupees)','Note'],...tx.map(t=>[new Date(t.created_at).toLocaleDateString('en-IN'),t.type==='credit'?'Credit':'Payment',(t.amount_paise/100).toFixed(2),t.note||''])];const body='\uFEFF'+data.map(row=>row.map(x=>'"'+x.replace(/"/g,'""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([body],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`hisaab-${(c?.name||'customer').replace(/[^a-z0-9-]/gi,'-')}.csv`;a.click();URL.revokeObjectURL(url)}
-  if(c===undefined)return <p className="muted">Loading...</p>;
-  if(c===null)return <p>Customer nahi mila. <Link href="/customers" className="t-brand">Customers pe wapas jao</Link></p>;
-  const owes=c.balance_paise>0;
-  return <>
-    <Link href="/customers" className="muted">&larr; Customers</Link>
-    <section className={`hero ${owes?'hero-due':'hero-paid'}`}><small>{c.name}{c.phone?`, ${c.phone}`:''} <button className="linkbtn" onClick={()=>setEditing(!editing)}>{translate(language,'edit')}</button></small><div className="big num">{rupees(Math.abs(c.balance_paise))}</div><small>{owes?'baki hai':c.balance_paise<0?'advance mein diya hai':'hisaab barabar hai'}</small></section>
-    {editing&&<form onSubmit={saveCustomer} className="form"><label>Naam<input value={editName} onChange={e=>setEditName(e.target.value)}/></label><label>Phone (10 digit)<input value={editPhone} onChange={e=>setEditPhone(e.target.value)} inputMode="numeric"/></label><div className="actions"><button className="btn btn-brand">Save karo</button><button type="button" className="btn btn-ghost" onClick={()=>setEditing(false)}>Cancel</button></div></form>}
-    {err&&<p className="err">{err}</p>}
-    <div className="actions"><button className="btn btn-due" onClick={()=>setKind('credit')}>Udhaar diya</button><button className="btn btn-paid" onClick={()=>setKind('payment')}>Payment mili</button>{c.phone&&owes&&<a className="btn btn-info" target="_blank" rel="noreferrer" href={waLink(c.name,c.phone,c.balance_paise,shopName)}>WhatsApp reminder</a>}</div>
-    {kind&&<form onSubmit={save} className="form"><b>{kind==='credit'?'Udhaar diya':'Payment mili'}</b><label>Amount (rupees)<input value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" placeholder="500" autoFocus/></label>{kind==='credit'&&<label>Due date (optional)<input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></label>}<label>Note (optional)<input value={note} onChange={e=>setNote(e.target.value)} placeholder="atta, cheeni"/></label><button className={`btn ${kind==='credit'?'btn-due':'btn-paid'}`} disabled={saving}>{saving?'Save ho raha hai...':'Save karo'}</button></form>}
-    <div className="between"><h2>Hisaab ki history</h2><button className="btn btn-ghost btn-sm" onClick={csv}>History download karo</button></div>
-    {tx.length===0?<p className="muted">Abhi koi entry nahi hai. Upar se pehli entry likho.</p>:<div className="list">{tx.map(t=><div className="row" key={t.id}><div className="grow"><b>{t.type==='credit'?'Udhaar diya':'Payment mili'}</b><span className="muted">{new Date(t.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}{t.note?`, ${t.note}`:''}{t.due_date?` · Due ${new Date(`${t.due_date}T00:00:00`).toLocaleDateString('en-IN')}`:''}</span></div><span className={`amt num ${t.type==='credit'?'t-due':'t-paid'}`}>{t.type==='credit'?'+':'-'}{rupees(t.amount_paise)}</span><button className="btn btn-ghost btn-sm" onClick={()=>remove(t)}>Delete</button></div>)}</div>}
-  </>
+    return { customer, summary, history };
+  }, [id, shopId]);
+  const { data, error: loadError, load } = useResource(read, hi);
+  async function refresh() {
+    append([]);
+    setNext(undefined);
+    edit(false);
+    choose(undefined);
+    reverse(undefined);
+    fail('');
+    await load();
+  }
+  async function run(fn: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    saving(true);
+    fail('');
+    try {
+      await fn();
+    } catch (err) {
+      fail(message(err, hi));
+    } finally {
+      pending.current = false;
+      saving(false);
+    }
+  }
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const get = (name: string) => String(form.get(name) ?? '').trim();
+    void run(async () => {
+      const keyFor = (payload: object) => {
+        const fingerprint = JSON.stringify([id, target?.id, payload]);
+        if (fingerprint !== retry.current.fingerprint)
+          retry.current = { fingerprint, key: crypto.randomUUID() };
+        return retry.current.key;
+      };
+      if (target) {
+        const body = { reason: get('reason') };
+        if (!body.reason) throw Error('INVALID_INPUT');
+        await api.reverse(target.id, body, keyFor(body));
+      } else if (kind) {
+        const body: Posting = {
+          type: kind,
+          amountPaise: toPaise(get('amount')),
+          note: get('note') || null,
+          dueDate: kind === 'CREDIT' ? get('due') || null : null,
+        };
+        await api.post(id, body, keyFor(body));
+      } else return;
+      retry.current = { fingerprint: '', key: '' };
+      await refresh();
+    });
+  }
+  if (loadError)
+    return (
+      <>
+        <Link href="/customers">← Customers</Link>
+        <button className="err" onClick={load}>
+          {loadError} ↻
+        </button>
+      </>
+    );
+  if (!data) return <p role="status">{translate(lang, 'loading')}</p>;
+  const { customer: c, summary: s, history } = data;
+  const owes = BigInt(s.outstandingPaise) > 0n;
+  const reminder = c.phone && owes && waLink(c.name, c.phone, s.outstandingPaise, shopName);
+  const entries = [...history.items, ...older];
+  const cursor = next === undefined ? history.nextCursor : next;
+  const active = !c.archivedAt;
+  const label = (type: Entry['type']) =>
+    type === 'REVERSAL'
+      ? hi
+        ? 'Sudhaar'
+        : 'Reversal'
+      : translate(lang, type === 'CREDIT' ? 'dueGiven' : 'paymentReceived');
+  const archiveLabel = active ? (hi ? 'Archive' : 'Archive') : hi ? 'Restore' : 'Restore';
+  const warning = hi ? 'Credit limit exceeded.' : 'Credit limit exceeded.';
+  return (
+    <>
+      <Link href="/customers" className="muted">
+        ← Customers
+      </Link>
+      <section className={'hero ' + (owes ? 'hero-due' : 'hero-paid')}>
+        <small>
+          {c.name} {c.phone}{' '}
+          {active && (
+            <button disabled={busy} className="linkbtn" onClick={() => edit(!editing)}>
+              {translate(lang, 'edit')}
+            </button>
+          )}
+        </small>
+        <div className="big num">{rupees(s.outstandingPaise)}</div>
+        <small>
+          {s.reconciliationRequired
+            ? hi
+              ? 'Reconcile this advance before posting.'
+              : 'Advance needs reconciliation'
+            : owes
+              ? hi
+                ? 'outstanding'
+                : 'Outstanding'
+              : hi
+                ? 'Settled'
+                : 'Settled'}
+        </small>
+        {s.daysOverdue > 0 && (
+          <p>
+            {translate(lang, 'overdue')} · {rupees(s.overduePaise)} · {s.daysOverdue}{' '}
+            {hi ? 'days' : 'days'}
+          </p>
+        )}
+        {s.earliestUnpaidDueDate && (
+          <p>
+            {hi ? 'Earliest due date' : 'Earliest due'} · {s.earliestUnpaidDueDate}
+          </p>
+        )}
+        {s.creditLimitPaise !== null && (
+          <p>
+            {hi ? 'Credit limit' : 'Limit'} {rupees(s.creditLimitPaise)} · {hi ? 'Available' : 'Available'}{' '}
+            {rupees(s.availablePaise!)} {s.utilizationPercent && ' · ' + s.utilizationPercent + '%'}
+          </p>
+        )}
+        {s.limitWarning && <strong role="status">{warning}</strong>}
+        {c.address && <p>{c.address}</p>}
+        {c.notes && <p>{c.notes}</p>}
+      </section>
+      {editing && <CustomerForm customer={c} cancel={() => edit(false)} onSave={refresh} />}
+      <div className="actions">
+        {active &&
+          !s.reconciliationRequired &&
+          (['CREDIT', 'PAYMENT'] as const).map((type) => (
+            <button
+              key={type}
+              disabled={busy}
+              className={'btn ' + (type === 'CREDIT' ? 'btn-due' : 'btn-paid')}
+              onClick={() => {
+                choose(type);
+                reverse(undefined);
+                fail('');
+              }}
+            >
+              {label(type)}
+            </button>
+          ))}
+        {reminder && (
+          <a className="btn btn-info" target="_blank" rel="noreferrer" href={reminder}>
+            WhatsApp reminder
+          </a>
+        )}
+        {owner && s.outstandingPaise === '0' && (
+          <button
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => {
+              if (confirm(archiveLabel + ' · ' + c.name + '?'))
+                void run(async () => {
+                  await api.archive(id, !active);
+                  await refresh();
+                });
+            }}
+          >
+            {archiveLabel}
+          </button>
+        )}
+      </div>
+      {(kind || target) && (
+        <form key={target?.id ?? kind} onSubmit={submit} className="form">
+          {target ? (
+            <>
+              <b>
+                {hi ? 'Reverse this entry?' : 'Reverse this entry?'} {label(target.type)} ·{' '}
+                {rupees(target.amountPaise)} · {target.localDate}
+              </b>
+              <label>
+                {hi ? 'Reason' : 'Reason'}
+                <input name="reason" required maxLength={500} autoFocus />
+              </label>
+            </>
+          ) : (
+            <>
+              <b>{label(kind!)}</b>
+              <label>
+                {translate(lang, 'amount')}
+                <input name="amount" inputMode="decimal" required placeholder="150.50" autoFocus />
+              </label>
+              {kind === 'CREDIT' && (
+                <label>
+                  {hi ? 'Due date (optional)' : 'Due date (optional)'}
+                  <input type="date" name="due" />
+                </label>
+              )}
+              <label>
+                {translate(lang, 'note')}
+                <input name="note" maxLength={500} />
+              </label>
+            </>
+          )}
+          <div className="actions">
+            <button className="btn btn-brand" disabled={busy}>
+              {busy
+                ? '…'
+                : target
+                  ? hi
+                    ? 'Confirm reversal'
+                    : 'Confirm reversal'
+                  : translate(lang, 'save')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => {
+                reverse(undefined);
+                choose(undefined);
+                fail('');
+              }}
+            >
+              {translate(lang, 'cancel')}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="err">
+          {error}
+        </p>
+      )}
+      <div className="between">
+        <h2>{translate(lang, 'history')}</h2>
+        {owner && (
+          <button
+            disabled={busy}
+            className="btn btn-ghost btn-sm"
+            onClick={() => run(() => downloadStatement(shopId, id))}
+          >
+            {translate(lang, 'download')}
+          </button>
+        )}
+      </div>
+      {!entries.length ? (
+        <p className="muted">{translate(lang, 'noHistory')}</p>
+      ) : (
+        <div className="list">
+          {entries.map((t) => (
+            <div className="row" key={t.id}>
+              <div className="grow">
+                <b>
+                  {label(t.type)} {t.reversedByEntryId && (hi ? ' · Reverse ho gaya' : ' · Reversed')}
+                </b>
+                <span className="muted">
+                  {t.localDate}
+                  {t.note ? ' · ' + t.note : ''}
+                  {t.dueDate ? ' · Due ' + t.dueDate : ''}
+                </span>
+                {t.remainingPaise !== null && (
+                  <span className="muted">
+                    {hi ? 'Remaining' : 'Remaining'} {rupees(t.remainingPaise)}
+                  </span>
+                )}
+              </div>
+              <span
+                className={
+                  'amt num ' +
+                  (t.reversedByEntryId || t.type === 'REVERSAL'
+                    ? 'muted'
+                    : t.type === 'CREDIT'
+                      ? 't-due'
+                      : 't-paid')
+                }
+              >
+                {rupees(t.amountPaise)}
+              </span>
+              {active && owner && t.type !== 'REVERSAL' && !t.reversedByEntryId && (
+                <button
+                  disabled={busy}
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    reverse(t);
+                    choose(undefined);
+                    fail('');
+                  }}
+                >
+                  {hi ? 'Reverse' : 'Reverse'}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {cursor && (
+        <button
+          className="btn btn-ghost"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              const result = await api.history(id, cursor);
+              append([...older, ...result.items]);
+              setNext(result.nextCursor);
+            })
+          }
+        >
+          {hi ? 'Older entries' : 'Older entries'}
+        </button>
+      )}
+    </>
+  );
 }
-export default function Page(){return <Shell><Detail/></Shell>}
+export default function Page() {
+  const { id } = useParams<{ id: string }>();
+  return (
+    <Shell>
+      <Detail key={id} />
+    </Shell>
+  );
+}

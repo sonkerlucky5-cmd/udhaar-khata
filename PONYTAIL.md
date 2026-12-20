@@ -14,7 +14,7 @@ Udhaar Khata is a small, reliable shop ledger. Keep the path from UI to API to d
 10. Ship in order: audit, foundation, database, auth, ledger, dashboard, reminders, release, optional automation.
 
 ## Migration boundary
-Express currently serves health routes only. Next.js still uses Supabase Auth and data queries. Do not remove those until JWT verification, equivalent API routes, RLS-aware queries, and parity checks are complete.
+Supabase Auth supplies browser sessions. Verified Express routes serve shop, customer, ledger and dashboard data through the restricted pool. Preserve the historical public schema for reviewed migrations and reconciliation.
 
 ## Using the phase files
 

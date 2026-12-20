@@ -1,19 +1,173 @@
 'use client';
-import { useCallback,useEffect,useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import Shell,{useShop} from '@/components/Shell';
-import {supabase} from '@/lib/supabase';
-import {cleanPhone,rupees,waLink} from '@/lib/format';
-type Row={id:string;name:string;phone:string|null;balance_paise:number};
-function Customers(){
- const {userId,shopName}=useShop();const [rows,setRows]=useState<Row[]|null>(null);const [q,setQ]=useState('');const [name,setName]=useState('');const [phone,setPhone]=useState('');const [err,setErr]=useState('');const [open,setOpen]=useState(false);const [editing,setEditing]=useState<string|null>(null);const [editName,setEditName]=useState('');const [editPhone,setEditPhone]=useState('');const [saving,setSaving]=useState(false);
- const load=useCallback(async()=>{const {data,error}=await supabase.from('customer_balances').select('id,name,phone,balance_paise').order('name');if(error)setErr(error.message);setRows((data as Row[])||[])},[]);useEffect(()=>{load()},[load]);
- async function add(e:React.FormEvent){e.preventDefault();setErr('');const p=cleanPhone(phone);if(!name.trim())return setErr('Customer ka naam likho.');if(!/^\d{10}$/.test(p))return setErr('Phone number 10 digit ka hona chahiye.');const {error}=await supabase.from('customers').insert({shop_id:userId,name:name.trim(),phone:p});if(error)return setErr(error.message);setName('');setPhone('');setOpen(false);await load()}
- async function remove(r:Row){if(!confirm(`${r.name} ko delete karein? Iska poora hisaab bhi hat jayega.`))return;const {error}=await supabase.from('customers').delete().eq('id',r.id).eq('shop_id',userId);if(error)setErr(error.message);else await load()}
- function edit(r:Row){setErr('');setEditing(r.id);setEditName(r.name);setEditPhone(r.phone||'')}
- async function saveEdit(e:React.FormEvent,r:Row){e.preventDefault();setErr('');const p=cleanPhone(editPhone);if(!editName.trim())return setErr('Customer ka naam likho.');if(!/^\d{10}$/.test(p))return setErr('Phone number 10 digit ka hona chahiye.');setSaving(true);const {error}=await supabase.from('customers').update({name:editName.trim(),phone:p}).eq('id',r.id).eq('shop_id',userId);setSaving(false);if(error)return setErr(`Customer save nahi hua: ${error.message}`);setEditing(null);await load()}
- const shown=(rows||[]).filter(r=>r.name.toLowerCase().includes(q.toLowerCase())||(r.phone||'').includes(q));
- return <><div className="between"><h1>Customers</h1><button className="btn btn-brand" onClick={()=>setOpen(!open)}>{open?'Band karo':'Customer add karo'}</button></div>{open&&<form onSubmit={add} className="form"><label>Naam<input value={name} onChange={e=>setName(e.target.value)} placeholder="Ramesh Kumar"/></label><label>Phone (10 digit)<input value={phone} onChange={e=>setPhone(e.target.value)} inputMode="numeric" placeholder="9876543210"/></label><button className="btn btn-brand">Save karo</button></form>}{err&&<p className="err">{err}</p>}<input className="search" value={q} onChange={e=>setQ(e.target.value)} placeholder="Naam ya phone se dhundo"/>
- {!rows?<p className="muted">Loading...</p>:shown.length===0?<p className="muted">{rows.length===0?'Abhi koi customer nahi hai. Upar se pehla customer add karo.':'Is naam ka koi customer nahi mila.'}</p>:<div className="list">{shown.map(r=><div className="row customer-row" key={r.id}>{editing===r.id?<form className="customer-edit" onSubmit={e=>saveEdit(e,r)}><label>Naam<input value={editName} onChange={e=>setEditName(e.target.value)} maxLength={100}/></label><label>Phone (10 digit)<input value={editPhone} onChange={e=>setEditPhone(e.target.value)} inputMode="numeric" maxLength={14}/></label><div className="actions"><button className="btn btn-brand btn-sm" disabled={saving}>{saving?'Save ho raha hai...':'Save karo'}</button><button type="button" className="btn btn-ghost btn-sm" onClick={()=>setEditing(null)} disabled={saving}>Cancel</button></div></form>:<><div className="avatar">{r.name[0]?.toUpperCase()}</div><Link href={`/customers/${r.id}`} className="grow"><b>{r.name}</b><span className="muted">{r.phone}</span></Link><span className={`amt num ${r.balance_paise>0?'t-due':'muted'}`}>{rupees(r.balance_paise)}</span>{r.phone&&r.balance_paise>0&&<a className="btn btn-paid btn-sm" target="_blank" rel="noreferrer" href={waLink(r.name,r.phone,r.balance_paise,shopName)}>Reminder</a>}<button className="btn btn-ghost btn-sm" onClick={()=>edit(r)}>Edit</button><button className="x" aria-label={`${r.name} delete karo`} onClick={()=>remove(r)}>x</button></>}</div>)}</div>}</>
+import type { Customer } from '@udhaar/contracts';
+import Shell, { useShop } from '@/components/Shell';
+import CustomerForm from '@/components/CustomerForm';
+import { shopApi, useResource } from '@/lib/ledger';
+import { rupees, waLink } from '@/lib/format';
+import { translate } from '@/lib/i18n';
+
+function Customers() {
+  const { shopId, shopName, hi, lang } = useShop();
+  const [editing, edit] = useState<Customer | 'new'>();
+  const [search, setSearch] = useState(''),
+    [q, query] = useState('');
+  const [status, filter] = useState('active'),
+    [sort, order] = useState('name');
+  const [pages, page] = useState<string[]>([]);
+  const cursor = pages.at(-1);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      query(search);
+      page([]);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const read = useCallback(() => {
+    const params = new URLSearchParams({
+      q,
+      sort,
+      status: status === 'archived' ? 'archived' : 'active',
+    });
+    if (!['active', 'archived'].includes(status)) params.set('balance', status);
+    if (cursor) params.set('cursor', cursor);
+    return shopApi(shopId).list(params);
+  }, [q, sort, status, cursor, shopId]);
+  const { data, error, load } = useResource(read, hi);
+  const label = translate(lang, 'addCustomer');
+  return (
+    <>
+      <div className="between">
+        <h1>Customers</h1>
+        <button className="btn btn-brand" onClick={() => edit(editing ? undefined : 'new')}>
+          {editing ? translate(lang, 'cancel') : label}
+        </button>
+      </div>
+      {editing && (
+        <CustomerForm
+          key={editing === 'new' ? 'new' : editing.id}
+          customer={editing === 'new' ? undefined : editing}
+          cancel={() => edit(undefined)}
+          onSave={() => {
+            edit(undefined);
+            setSearch('');
+            query('');
+            filter('active');
+            page([]);
+            void load();
+          }}
+        />
+      )}
+      <input
+        className="search"
+        aria-label={translate(lang, 'search')}
+        value={search}
+        maxLength={100}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder={translate(lang, 'search')}
+      />
+      <div className="actions">
+        <select
+          className="btn btn-ghost"
+          aria-label={hi ? 'फ़िल्टर' : 'Filter'}
+          value={status}
+          onChange={(e) => {
+            filter(e.target.value);
+            page([]);
+          }}
+        >
+          <option value="active">{hi ? 'सभी सक्रिय' : 'All active'}</option>
+          <option value="outstanding">{hi ? 'बकाया' : 'Outstanding'}</option>
+          <option value="overdue">{translate(lang, 'overdue')}</option>
+          <option value="settled">{hi ? 'निपटाया गया' : 'Settled'}</option>
+          <option value="archived">{hi ? 'आर्काइव किए गए' : 'Archived'}</option>
+        </select>
+        <select
+          className="btn btn-ghost"
+          aria-label={hi ? 'क्रम' : 'Sort'}
+          value={sort}
+          onChange={(e) => {
+            order(e.target.value);
+            page([]);
+          }}
+        >
+          <option value="name">{translate(lang, 'name')} A–Z</option>
+          <option value="newest">{hi ? 'नए पहले' : 'Newest first'}</option>
+          <option value="balance">{translate(lang, 'topDues')}</option>
+          <option value="overdue">{hi ? 'सबसे अधिक बकाया' : 'Highest overdue'}</option>
+        </select>
+      </div>
+      {error ? (
+        <button className="err" onClick={load}>
+          {error} ↻
+        </button>
+      ) : !data ? (
+        <p role="status">{translate(lang, 'loading')}</p>
+      ) : !data.items.length ? (
+        <p className="muted">{hi ? 'कोई ग्राहक नहीं मिला।' : 'No customers found.'}</p>
+      ) : (
+        <div className="list">
+          {data.items.map((c) => {
+            const reminder =
+              c.phone &&
+              BigInt(c.outstandingPaise) > 0n &&
+              waLink(c.name, c.phone, c.outstandingPaise, shopName);
+            return (
+              <div className="row customer-row" key={c.id}>
+                <div className="avatar">{c.name[0].toUpperCase()}</div>
+                <Link href={'/customers/' + c.id} className="grow">
+                  <b>{c.name}</b>
+                  <span className="muted">{c.phone}</span>
+                  {c.daysOverdue > 0 && (
+                    <span className="t-due">
+                      {translate(lang, 'overdue')} · {rupees(c.overduePaise)}
+                    </span>
+                  )}
+                </Link>
+                <span className={'amt num ' + (BigInt(c.outstandingPaise) > 0n ? 't-due' : 'muted')}>
+                  {rupees(c.outstandingPaise)}
+                </span>
+                {reminder && (
+                  <a className="btn btn-paid btn-sm" target="_blank" rel="noreferrer" href={reminder}>
+                    Reminder
+                  </a>
+                )}
+                {!c.archivedAt && (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      edit(c);
+                      window.scrollTo(0, 0);
+                    }}
+                  >
+                    {translate(lang, 'edit')}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="between">
+        {pages.length > 0 && (
+          <button className="btn btn-ghost" onClick={() => page(pages.slice(0, -1))}>
+            ← {hi ? 'पिछला' : 'Previous'}
+          </button>
+        )}
+        {data?.nextCursor && (
+          <button className="btn btn-ghost" onClick={() => page([...pages, data.nextCursor!])}>
+            {hi ? 'अगला' : 'Next'} →
+          </button>
+        )}
+      </div>
+    </>
+  );
 }
-export default function Page(){return <Shell><Customers/></Shell>}
+export default function Page() {
+  return (
+    <Shell>
+      <Customers />
+    </Shell>
+  );
+}

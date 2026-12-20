@@ -1,6 +1,6 @@
 # 03 · Auth
 
-Not started. Verify Supabase JWT signature, issuer, audience and expiry in Express. Derive shop ID from verified identity. Keep current frontend auth until API parity tests pass.
+Implemented locally. Hosted verification pending. Verify Supabase JWT signature, issuer, audience and expiry in Express. Derive shop ID from verified identity. Keep current frontend auth until API parity tests pass.
 
 ## Copy into coding chat
 
@@ -10,11 +10,11 @@ Read AGENTS.md, docs/ARCHITECTURE.md and phases/03-auth.md. Execute Phase 3. Imp
 
 ## Checklist
 
-- [ ] Auth
-- [ ] onboarding
-- [ ] membership
-- [ ] RBAC
-- [ ] route protection
+- [x] Auth
+- [x] onboarding
+- [x] membership
+- [x] RBAC
+- [x] route protection
 
 Test simultaneous onboarding and immediate staff revocation. Replace Shell shop query.
 

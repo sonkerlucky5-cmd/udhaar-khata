@@ -1,0 +1,85 @@
+import {createServer} from 'node:http';
+import {generateKeyPair,exportJWK,SignJWT} from 'jose';
+import {randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+import type pg from 'pg';
+
+export async function accessTests(admin:pg.Client){
+ const pair=await generateKeyPair('ES256');
+ const jwk={...await exportJWK(pair.publicKey),kid:'local',alg:'ES256'};
+ const jwks=createServer((_,res)=>res.end(JSON.stringify({keys:[jwk]}))).listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>jwks.once('listening',resolve));
+ const addr=jwks.address();assert.ok(addr&&typeof addr!=='string');
+ process.env.SUPABASE_URL='http://127.0.0.1:'+addr.port;
+ const issuer=process.env.SUPABASE_URL+'/auth/v1';
+ const {app,pool}=await import('../app.js');
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise<void>(resolve=>server.once('listening',resolve));
+ try{
+ const ad=server.address();assert.ok(ad&&typeof ad!=='string');
+ const port=ad.port; let passed=0;
+ async function call(token:string,path:string,status:number,method='GET',body?:object){
+ const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{method,headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:''},body:JSON.stringify(body)});
+ assert.equal(response.status,status,method+' '+path+' got '+response.status);
+ passed++;
+ return (await response.json()).data;
+ }
+ const [owner,staff,other]=[randomUUID(),randomUUID(),randomUUID()];
+ const email=(id:string)=>id+'@example.invalid';
+ for(const id of [owner,staff,other])await admin.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[id,email(id)]);
+ const sign=(id:string,exp='5m',iss=issuer,aud='authenticated',key=pair.privateKey)=>new SignJWT({email:email(id),role:'authenticated'}).setProtectedHeader({alg:'ES256',kid:'local'}).setSubject(id).setIssuedAt().setExpirationTime(exp).setAudience(aud).setIssuer(iss).sign(key);
+ const a=await sign(owner),b=await sign(staff),x=await sign(other);
+ await call('','auth/me',401);
+ await call('invalid','auth/me',401);
+ await call(await sign(owner,'-1m'),'auth/me',401);
+ await call(await sign(owner,'5m','bad'),'auth/me',401);
+ await call(await sign(owner,'5m',issuer,'wrong'),'auth/me',401);
+ await call(await sign(owner,'5m',issuer,'authenticated',(await generateKeyPair('ES256')).privateKey),'auth/me',401);
+ await call(a,'auth/me',200);
+ const create=()=>fetch('http://127.0.0.1:'+port+'/api/v1/shops',{method:'POST',headers:{Authorization:'Bearer '+a,'Content-Type':'application/json'},body:JSON.stringify({name:'Test'})});
+ const both=await Promise.all([create(),create()]);
+ assert.deepEqual(both.map(r=>r.status).sort(),[201,409]);passed++;
+ await call(a,'shops',409,'POST',{name:'Test'});
+ const shops=await call(a,'shops',200);assert.equal(shops.length,1);
+ const path='shops/'+shops[0].id;
+ await call(x,path,403);
+ await call(a,path,200,'PATCH',{name:'New'});
+ const members=path+'/members',inv=path+'/invitations';
+ const first=(await call(a,members,200))[0];
+ await call(a,members+'/'+first.id,409,'DELETE');
+ await call(a,members+'/'+first.id,409,'PATCH',{role:'STAFF'});
+ const invite=()=>call(a,inv,201,'POST',{email:email(staff)});
+ const accept=(jwt:string,token:string,status:number)=>call(jwt,'invitations/accept',status,'POST',{token});
+ const cancelled=await invite();
+ await call(a,inv,409,'POST',{email:email(staff)});
+ await call(a,inv+'/'+cancelled.id,200,'DELETE');
+ await accept(b,cancelled.token,403);
+ const expired=await invite();
+ await admin.query("update khata.shop_invitations set expires_at=now()-interval '1 hour' where id=$1",[expired.id]);
+ await accept(b,expired.token,403);
+ const valid=await invite();
+ await accept(x,valid.token,403);
+ await admin.query('update auth.users set email_confirmed_at=null where id=$1',[staff]);
+ await accept(b,valid.token,403);
+ await admin.query('update auth.users set email_confirmed_at=now() where id=$1',[staff]);
+ await accept(b,valid.token,200);
+ await accept(b,valid.token,403);
+ await call(b,path,200);
+ await call(a,inv,409,'POST',{email:email(staff)});
+ await call(b,members,403);
+ await call(b,inv,403);
+ await call(b,path,403,'PATCH',{name:'Denied'});
+ const list=await call(a,inv,200);
+ assert.ok(list.every((r:object)=>!('token_hash' in r)));
+ const member=(await call(a,members,200)).find((r:{user_id:string})=>r.user_id===staff);
+ await call(a,members+'/'+member.id,200,'PATCH',{role:'OWNER'});
+ await call(b,members,200);
+ await call(a,members+'/'+member.id,200,'DELETE');
+ await call(b,path,403);
+ assert.equal((await call(b,'shops',200)).length,0);
+ assert.deepEqual((await admin.query('select distinct action from khata.audit_logs where shop_id=$1 order by action',[shops[0].id])).rows.map(r=>r.action).sort(),['CANCELLED','INVITED','INVITE_ACCEPTED','REVOKED','ROLE_CHANGED','SHOP_CREATED','SHOP_UPDATED']);
+ console.log(passed,'auth HTTP assertions passed');
+ await (await import('./ledger.test.js')).ledgerTests(admin,port,owner,staff,a,b,x);
+ return pool;
+ }finally{jwks.close();server.close()}
+}

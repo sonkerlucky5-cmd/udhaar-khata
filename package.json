@@ -4,6 +4,9 @@
   "private": true,
   "workspaces": ["frontend", "backend", "packages/contracts"],
   "scripts": {
+    "db:migrate": "npm run db:migrate -w backend --",
+    "db:status": "npm run db:status -w backend",
+    "db:test": "npm run db:test -w backend",
     "dev": "node scripts/dev.mjs",
     "dev:frontend": "npm run dev -w frontend",
     "dev:backend": "npm run dev -w backend",

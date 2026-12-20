@@ -1,0 +1,3 @@
+create table notifications (id uuid primary key default gen_random_uuid(), shop_id uuid not null references shops(id), user_id uuid not null, body text not null, read_at timestamptz,
+ foreign key(shop_id,user_id) references shop_members(shop_id,user_id), created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table shop_settings (id uuid primary key default gen_random_uuid(), shop_id uuid not null references shops(id) unique, language text not null default 'hi' check(language in ('hi','en')), created_at timestamptz not null default now(), updated_at timestamptz not null default now());

@@ -1,6 +1,6 @@
 # 02 · Database
 
-Not started. Add ordered, versioned migrations without destructive changes; review indexes, constraints and RLS; add server-only PostgreSQL pool and readiness probe. Test on disposable DB and prove tenant isolation. Never modify production.
+Verified on isolated PostgreSQL. See [results](../PROGRESS.md). Add ordered, versioned migrations without destructive changes; review indexes, constraints and RLS; add server-only PostgreSQL pool and readiness probe. Test on disposable DB and prove tenant isolation. Never modify production.
 
 ## Copy into coding chat
 
@@ -10,10 +10,10 @@ Read AGENTS.md, docs/ARCHITECTURE.md and phases/02-database.md. Execute Phase 2 
 
 ## Checklist
 
-- [ ] Versioned schema
-- [ ] restricted DB role
-- [ ] RLS
-- [ ] migration/backfill
+- [x] Versioned schema
+- [x] restricted DB role
+- [x] RLS
+- [x] migration/backfill
 
 Separate fresh install and upgrade paths. Reconcile per-customer balances. Flag advances for review. Test pooled connection reuse across shops.
 

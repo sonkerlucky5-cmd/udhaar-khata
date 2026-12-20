@@ -1,8 +1,14 @@
-﻿export type Language = 'hi' | 'en';
-const words = {
-  hi: { shop:'Dukaan ka naam', logout:'Logout', dashboard:'Hisaab', customers:'Customers', login:'Login karo', signup:'Account banao', email:'Email', password:'Password', newAccount:'Naya account banana hai', existingAccount:'Pehle se account hai', totalDue:'Kul baki', topDues:'Sabse zyada baki', noDue:'Kisi ka baki nahi hai.', addCustomer:'Customer add karo', name:'Naam', phone:'Phone (10 digit)', search:'Naam ya phone se dhundo', save:'Save karo', edit:'Edit', cancel:'Cancel', overdue:'Der ho gayi', history:'Hisaab ki history', dueGiven:'Udhaar diya', paymentReceived:'Payment mili', amount:'Amount (rupees)', note:'Note (optional)', download:'History download karo', noHistory:'Abhi koi entry nahi hai.', loading:'Loading...' },
-  en: { shop:'Shop name', logout:'Log out', dashboard:'Ledger', customers:'Customers', login:'Log in', signup:'Create account', email:'Email', password:'Password', newAccount:'Create a new account', existingAccount:'Already have an account', totalDue:'Total outstanding', topDues:'Largest balances', noDue:'No outstanding balances.', addCustomer:'Add customer', name:'Name', phone:'Phone (10 digits)', search:'Search by name or phone', save:'Save', edit:'Edit', cancel:'Cancel', overdue:'Overdue', history:'Account history', dueGiven:'Credit given', paymentReceived:'Payment received', amount:'Amount (rupees)', note:'Note (optional)', download:'Download history', noHistory:'No entries yet.', loading:'Loading...' },
+export type Language = 'hi' | 'en';
+const english = {
+  shop: 'Shop name', logout: 'Log out', dashboard: 'Dashboard', customers: 'Customers', login: 'Sign in',
+  signup: 'Create account', email: 'Email', password: 'Password', newAccount: 'Create a new account',
+  existingAccount: 'Already have an account', totalDue: 'Total outstanding', topDues: 'Largest balances',
+  noDue: 'No outstanding balances.', addCustomer: 'Add customer', name: 'Name', phone: 'Phone (10 digits)',
+  search: 'Search by name or phone', save: 'Save', edit: 'Edit', cancel: 'Cancel', overdue: 'Overdue',
+  history: 'Account history', dueGiven: 'Credit given', paymentReceived: 'Payment received',
+  amount: 'Amount (rupees)', note: 'Note (optional)', download: 'Download history', noHistory: 'No entries yet.',
+  loading: 'Loading...'
 } as const;
-export function getLanguage(): Language { return typeof window !== 'undefined' && localStorage.getItem('udhaar-language') === 'en' ? 'en' : 'hi'; }
-export function setLanguage(v: Language) { localStorage.setItem('udhaar-language', v); }
-export function translate(language: Language, key: keyof typeof words.hi) { return words[language][key]; }
+export function getLanguage(): Language { return 'en'; }
+export function setLanguage(value: Language) { localStorage.setItem('udhaar-language', value); }
+export function translate(_language: Language, key: keyof typeof english) { return english[key]; }

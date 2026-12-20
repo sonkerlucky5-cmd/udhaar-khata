@@ -1,29 +1,248 @@
 'use client';
-import {useEffect,useState} from 'react';
+import { useCallback } from 'react';
 import Link from 'next/link';
-import Shell,{useShop} from '@/components/Shell';
-import {supabase} from '@/lib/supabase';
-import {rupees,waLink} from '@/lib/format';
-import {getLanguage,translate,type Language} from '@/lib/i18n';
-type Customer={id:string;name:string;phone:string|null;balance_paise:number};
-type Entry={customer_id:string;type:'credit'|'payment';amount_paise:number;due_date:string|null;created_at:string};
-type Month={key:string;label:string;credit:number;payment:number};
-function Dashboard(){
- const {shopName}=useShop();const [customers,setCustomers]=useState<Customer[]|null>(null);const [entries,setEntries]=useState<Entry[]>([]);const [error,setError]=useState('');const [language,setLanguage]=useState<Language>('hi');
- useEffect(()=>{setLanguage(getLanguage());let active=true;(async()=>{const [c,t]=await Promise.all([supabase.from('customer_balances').select('id,name,phone,balance_paise'),supabase.from('transactions').select('customer_id,type,amount_paise,due_date,created_at')]);if(!active)return;if(c.error)setError(c.error.message);if(t.error)setError(t.error.message);setCustomers((c.data as Customer[])||[]);setEntries((t.data as Entry[])||[])})();return()=>{active=false}},[]);
- if(!customers)return <div className="dashboard-loading">{error&&<p className="err">{error}</p>}<p className="muted">Hisaab nikal rahe hain...</p></div>;
- const owing=customers.filter(c=>c.balance_paise>0).sort((a,b)=>b.balance_paise-a.balance_paise);const total=owing.reduce((sum,c)=>sum+c.balance_paise,0);
- const overdue=owing.filter(c=>{const credits=entries.filter(e=>e.customer_id===c.id&&e.type==='credit'&&e.due_date).sort((a,b)=>(a.due_date||'').localeCompare(b.due_date||''));let paid=entries.filter(e=>e.customer_id===c.id&&e.type==='payment').reduce((sum,e)=>sum+e.amount_paise,0);for(const credit of credits){if(paid>=credit.amount_paise){paid-=credit.amount_paise;continue}if(credit.due_date!<new Date().toISOString().slice(0,10))return true;paid=0}return false});
- const months:Month[]=Array.from({length:6},(_,i)=>{const date=new Date();date.setDate(1);date.setMonth(date.getMonth()-(5-i));return{key:`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`,label:date.toLocaleDateString('en-IN',{month:'short'}),credit:0,payment:0}});
- entries.forEach(e=>{const month=months.find(m=>m.key===e.created_at.slice(0,7));if(month){if(e.type==='credit')month.credit+=e.amount_paise;else month.payment+=e.amount_paise}});const max=Math.max(1,...months.flatMap(m=>[m.credit,m.payment]));const recent=entries.filter(e=>{const date=new Date(e.created_at);const cutoff=new Date();cutoff.setMonth(cutoff.getMonth()-6);return date>=cutoff});const paidSix=recent.filter(e=>e.type==='payment').reduce((s,e)=>s+e.amount_paise,0);const creditSix=recent.filter(e=>e.type==='credit').reduce((s,e)=>s+e.amount_paise,0);
- const hi=language==='hi';
- return <div className="dashboard-page">
-  <div className="dashboard-heading"><div><p className="eyebrow">{hi?'DUKAAN KA HISAB':'SHOP OVERVIEW'}</p><h1>{hi?'Namaste, ': 'Welcome, '}{shopName}</h1><p className="muted">{hi?'Aaj ke udhaar aur vasooli ka haal.':'Your current balances and collections at a glance.'}</p></div><Link href="/customers" className="btn btn-dark">＋ {hi?'Customer jodo':'Add customer'}</Link></div>
-  <section className="metric-grid" aria-label="Key metrics"><article className="metric-card metric-primary"><div className="metric-label">{translate(language,'totalDue')}<span className="metric-icon">₹</span></div><strong className="metric-value">{rupees(total)}</strong><span className="metric-foot">{owing.length} {hi?'customers se baki':'customers with a balance'}</span></article><article className="metric-card"><div className="metric-label">{hi?'Kul customers':'Customers'}<span className="metric-icon">♙</span></div><strong className="metric-value">{customers.length}</strong><span className="metric-foot">{hi?'Aapki customer list':'In your ledger'}</span></article><article className="metric-card"><div className="metric-label">{hi?'6 mahine ki vasooli':'Collected · 6 months'}<span className="metric-icon metric-icon-green">↗</span></div><strong className="metric-value">{rupees(paidSix)}</strong><span className="metric-foot">{hi?'Is dauran mila payment':'Payments received recently'}</span></article><article className="metric-card"><div className="metric-label">{hi?'Der ho gayi':'Overdue'}<span className="metric-icon metric-icon-warn">!</span></div><strong className="metric-value">{overdue.length}</strong><span className="metric-foot">{hi?'Due date nikal chuki':'Past due date'}</span></article></section>
-  <section className="dashboard-grid"><article className="panel chart-panel"><div className="panel-heading"><div><h2>{hi?'Udhaar aur vasooli':'Credit and collections'}</h2><p className="muted">{hi?'Pichle 6 mahine':'Last 6 months'}</p></div><div className="chart-legend"><span><i className="legend-credit"/>{hi?'Udhaar':'Credit'}</span><span><i className="legend-paid"/>{hi?'Vasooli':'Collected'}</span></div></div>{entries.length===0?<div className="chart-empty">{hi?'Pehli entry ke baad chart yahan dikhega.':'Your chart will appear after the first entry.'}</div>:<div className="analytics-chart">{months.map(m=><div className="analytics-month" key={m.key}><div className="analytics-bars"><span className="analytics-credit" title={`${hi?'Udhaar':'Credit'}: ${rupees(m.credit)}`} style={{height:`${m.credit?Math.max(5,m.credit/max*100):0}%`}}/><span className="analytics-paid" title={`${hi?'Vasooli':'Collected'}: ${rupees(m.payment)}`} style={{height:`${m.payment?Math.max(5,m.payment/max*100):0}%`}}/></div><small>{m.label}</small></div>)}</div>}<div className="chart-summary"><span>{hi?'Kul udhaar':'Total credit'} <b>{rupees(creditSix)}</b></span><span>{hi?'Kul vasooli':'Total collected'} <b>{rupees(paidSix)}</b></span></div></article>
-   <article className="panel overdue-panel"><div className="panel-heading"><div><h2>{hi?'Dhyan dena hai':'Needs attention'}</h2><p className="muted">{hi?'Due date paar ho chuki':'Past due date'}</p></div><span className="count-pill">{overdue.length}</span></div>{overdue.length===0?<div className="attention-empty"><span className="success-mark">✓</span><b>{hi?'Sab theek hai':'All caught up'}</b><p className="muted">{hi?'Koi overdue udhaar nahi.':'No overdue balances right now.'}</p></div>:<div className="attention-list">{overdue.slice(0,4).map(c=><Link href={`/customers/${c.id}`} className="attention-row" key={c.id}><span className="mini-avatar">{c.name[0]?.toUpperCase()}</span><span className="attention-name"><b>{c.name}</b><small>{hi?'Der ho gayi':'Overdue'}</small></span><strong>{rupees(c.balance_paise)}</strong></Link>)}{overdue.length>4&&<Link href="/customers" className="panel-link">{hi?'Saare customers dekho':'View all customers'} →</Link>}</div>}</article></section>
-  <section className="panel balances-panel"><div className="panel-heading"><div><h2>{hi?'Sabse zyada baki':'Largest balances'}</h2><p className="muted">{hi?'Jin customers ka baki sabse zyada hai':'Customers with the highest outstanding balance'}</p></div><Link href="/customers" className="panel-link">{hi?'Sab dekho':'View all'} →</Link></div>{owing.length===0?<div className="chart-empty">{translate(language,'noDue')} <Link href="/customers" className="panel-link">{translate(language,'addCustomer')} →</Link></div>:<div className="balance-table"><div className="balance-head"><span>{hi?'CUSTOMER':'CUSTOMER'}</span><span>{hi?'PHONE':'PHONE'}</span><span>{hi?'BAKI RAKAM':'OUTSTANDING'}</span><span/></div>{owing.slice(0,5).map(c=><div className="balance-row" key={c.id}><Link href={`/customers/${c.id}`} className="balance-person"><span className="mini-avatar">{c.name[0]?.toUpperCase()}</span><b>{c.name}</b></Link><span className="balance-phone">{c.phone||'—'}</span><strong className="balance-amount">{rupees(c.balance_paise)}</strong>{c.phone?<a className="reminder-link" target="_blank" rel="noreferrer" href={waLink(c.name,c.phone,c.balance_paise,shopName)}>{hi?'Reminder':'Remind'} ↗</a>:<Link href={`/customers/${c.id}`} className="reminder-link">{hi?'Hisaab':'Details'} →</Link>}</div>)}</div>}</section>
- </div>
-}
-export default function Page(){return <Shell><Dashboard/></Shell>}
+import Shell, { useShop } from '@/components/Shell';
+import { shopApi, useResource } from '@/lib/ledger';
+import { rupees, waLink } from '@/lib/format';
+import { translate } from '@/lib/i18n';
 
+function Dashboard() {
+  const { shopId, shopName, lang: language, hi } = useShop();
+  const read = useCallback(() => shopApi(shopId).dashboard(), [shopId]);
+  const { data, error, load } = useResource(read, hi, true);
+  if (error)
+    return (
+      <button className="err" onClick={load}>
+        {error} ↻
+      </button>
+    );
+  if (!data) return <p role="status">{translate(language, 'loading')}</p>;
+  const { outstandingPaise: total, overdue, topCustomers: owing, trends } = data;
+  const months = trends.map((m) => ({
+    key: m.month,
+    label: new Date(m.month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short' }),
+    credit: BigInt(m.creditPaise),
+    payment: BigInt(m.paymentPaise),
+  }));
+  const max = months.flatMap((m) => [m.credit, m.payment]).reduce((a, b) => (b > a ? b : a), 0n);
+  const height = (n: bigint) => (n ? String((n * 100n) / max || 1n) + '%' : '0%');
+  const paidSix = String(months.reduce((s, m) => s + m.payment, 0n));
+  const creditSix = String(months.reduce((s, m) => s + m.credit, 0n));
+  return (
+    <div className="dashboard-page">
+      <div className="dashboard-heading">
+        <div>
+          <p className="eyebrow">SHOP OVERVIEW</p>
+          <h1>
+            Welcome,
+            {shopName}
+          </h1>
+          <p className="muted">
+            Your current balances and collections at a glance.
+          </p>
+        </div>
+        <Link href="/customers" className="btn btn-dark">
+          ＋ + Add customer
+        </Link>
+      </div>
+      <section className="metric-grid" aria-label="Key metrics">
+        <article className="metric-card metric-primary">
+          <div className="metric-label">
+            {translate(language, 'totalDue')}
+            <span className="metric-icon">₹</span>
+          </div>
+          <strong className="metric-value">{rupees(total)}</strong>
+          <span className="metric-foot">
+            {data.outstandingCustomers} customers with a balance
+          </span>
+        </article>
+        <article className="metric-card">
+          <div className="metric-label">
+            Customers
+            <span className="metric-icon">♙</span>
+          </div>
+          <strong className="metric-value">{data.totalCustomers}</strong>
+          <span className="metric-foot">
+            {data.activeCustomers} active
+          </span>
+        </article>
+        <article className="metric-card">
+          <div className="metric-label">
+            {hi ? 'Collected ? 6 months' : 'Collected · 6 months'}
+            <span className="metric-icon metric-icon-green">↗</span>
+          </div>
+          <strong className="metric-value">{rupees(paidSix)}</strong>
+          <span className="metric-foot">
+            Payments received recently
+          </span>
+        </article>
+        <article className="metric-card">
+          <div className="metric-label">
+            Overdue
+            <span className="metric-icon metric-icon-warn">!</span>
+          </div>
+          <strong className="metric-value">{data.overdueCustomers}</strong>
+          <span className="metric-foot">{rupees(data.overduePaise)}</span>
+        </article>
+      </section>
+      <p className="muted">
+        Credit today {rupees(data.todayCreditPaise)} ·{' '}
+        Collected {rupees(data.todayPaymentPaise)} ·{' '}
+        This month {rupees(data.monthlyCreditPaise)} /{' '}
+        {rupees(data.monthlyPaymentPaise)}
+      </p>
+      <section className="dashboard-grid">
+        <article className="panel chart-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Credit and collections</h2>
+              <p className="muted">Last 6 months</p>
+            </div>
+            <div className="chart-legend">
+              <span>
+                <i className="legend-credit" />
+                Credit
+              </span>
+              <span>
+                <i className="legend-paid" />
+                Collected
+              </span>
+            </div>
+          </div>
+          {max === 0n ? (
+            <div className="chart-empty">
+              {hi
+                ? 'Your chart will appear after the first entry.'
+                : 'Your chart will appear after the first entry.'}
+            </div>
+          ) : (
+            <div className="analytics-chart">
+              {months.map((m) => (
+                <div className="analytics-month" key={m.key}>
+                  <div className="analytics-bars">
+                    <span
+                      className="analytics-credit"
+                      title={`$Credit: ${rupees(String(m.credit))}`}
+                      style={{ height: height(m.credit) }}
+                    />
+                    <span
+                      className="analytics-paid"
+                      title={`$Collected: ${rupees(String(m.payment))}`}
+                      style={{ height: height(m.payment) }}
+                    />
+                  </div>
+                  <small>{m.label}</small>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="chart-summary">
+            <span>
+              Total credit <b>{rupees(creditSix)}</b>
+            </span>
+            <span>
+              Total collected <b>{rupees(paidSix)}</b>
+            </span>
+          </div>
+        </article>
+        <article className="panel overdue-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Needs attention</h2>
+              <p className="muted">Past due date</p>
+            </div>
+            <span className="count-pill">{data.overdueCustomers}</span>
+          </div>
+          {data.overdueCustomers === 0 ? (
+            <div className="attention-empty">
+              <span className="success-mark">✓</span>
+              <b>All caught up</b>
+              <p className="muted">
+                No overdue balances right now.
+              </p>
+            </div>
+          ) : (
+            <div className="attention-list">
+              {overdue.slice(0, 4).map((c) => (
+                <Link href={`/customers/${c.id}`} className="attention-row" key={c.id}>
+                  <span className="mini-avatar">{c.name[0]?.toUpperCase()}</span>
+                  <span className="attention-name">
+                    <b>{c.name}</b>
+                    <small>Overdue</small>
+                  </span>
+                  <strong>{rupees(c.overduePaise)}</strong>
+                </Link>
+              ))}
+              {data.overdueCustomers > 4 && (
+                <Link href="/customers" className="panel-link">
+                  View all customers →
+                </Link>
+              )}
+            </div>
+          )}
+        </article>
+      </section>
+      <section className="panel balances-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Largest balances</h2>
+            <p className="muted">
+              Customers with the highest outstanding balance
+            </p>
+          </div>
+          <Link href="/customers" className="panel-link">
+            View all →
+          </Link>
+        </div>
+        {owing.length === 0 ? (
+          <div className="chart-empty">
+            {translate(language, 'noDue')}{' '}
+            <Link href="/customers" className="panel-link">
+              {translate(language, 'addCustomer')} →
+            </Link>
+          </div>
+        ) : (
+          <div className="balance-table">
+            <div className="balance-head">
+              <span>{hi ? 'CUSTOMER' : 'CUSTOMER'}</span>
+              <span>{hi ? 'PHONE' : 'PHONE'}</span>
+              <span>OUTSTANDING</span>
+              <span />
+            </div>
+            {owing.slice(0, 5).map((c) => (
+              <div className="balance-row" key={c.id}>
+                <Link href={`/customers/${c.id}`} className="balance-person">
+                  <span className="mini-avatar">{c.name[0]?.toUpperCase()}</span>
+                  <b>{c.name}</b>
+                </Link>
+                <span className="balance-phone">{c.phone || '—'}</span>
+                <strong className="balance-amount">{rupees(c.outstandingPaise)}</strong>
+                {c.phone && /^\+91\d{10}$/.test(c.phone) ? (
+                  <a
+                    className="reminder-link"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={waLink(c.name, c.phone, c.outstandingPaise, shopName)}
+                  >
+                    {hi ? 'Reminder' : 'Remind'} ↗
+                  </a>
+                ) : (
+                  <Link href={`/customers/${c.id}`} className="reminder-link">
+                    Details →
+                  </Link>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+export default function Page() {
+  return (
+    <Shell>
+      <Dashboard />
+    </Shell>
+  );
+}
